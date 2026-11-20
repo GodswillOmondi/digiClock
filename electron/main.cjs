@@ -8,6 +8,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 let mainWindow = null;
 let powerBlockerId = null;
+let routeRequestsDisplaySleepBlock = false;
 let staticServer = null;
 let timerNotificationTimeout = null;
 let timerNotificationId = 0;
@@ -42,6 +43,22 @@ function resolveDistDir() {
     return unpackedCandidate;
   }
   return path.join(__dirname, '..', 'dist');
+}
+
+function syncDisplaySleepBlocker() {
+  const shouldBlock = routeRequestsDisplaySleepBlock
+    && mainWindow
+    && mainWindow.isFocused()
+    && !mainWindow.isMinimized();
+
+  if (shouldBlock && powerBlockerId === null) {
+    powerBlockerId = powerSaveBlocker.start('prevent-display-sleep');
+  } else if (!shouldBlock && powerBlockerId !== null) {
+    if (powerSaveBlocker.isStarted(powerBlockerId)) {
+      powerSaveBlocker.stop(powerBlockerId);
+    }
+    powerBlockerId = null;
+  }
 }
 
 function startLocalStaticServer(distDir) {
@@ -140,6 +157,10 @@ async function createWindow() {
   });
 
   mainWindow.setMenuBarVisibility(false);
+  mainWindow.on('focus', syncDisplaySleepBlocker);
+  mainWindow.on('blur', syncDisplaySleepBlocker);
+  mainWindow.on('minimize', syncDisplaySleepBlocker);
+  mainWindow.on('restore', syncDisplaySleepBlocker);
 
   // Keyboard shortcuts for desktop ergonomics:
   // F11 toggles fullscreen, Escape exits fullscreen so user can drag window across monitors
@@ -183,6 +204,12 @@ ipcMain.handle('is-fullscreen', () => {
   return mainWindow ? mainWindow.isFullScreen() : false;
 });
 
+ipcMain.handle('set-display-sleep-blocked', (_event, blocked) => {
+  routeRequestsDisplaySleepBlock = Boolean(blocked);
+  syncDisplaySleepBlocker();
+  return powerBlockerId !== null;
+});
+
 ipcMain.handle('schedule-timer-notification', (_event, targetTimeMs) => {
   if (timerNotificationTimeout) clearTimeout(timerNotificationTimeout);
   const id = String(++timerNotificationId);
@@ -210,8 +237,6 @@ ipcMain.on('cancel-timer-notification', (_event, id) => {
 });
 
 app.whenReady().then(async () => {
-  // Prevent the desktop monitor from going to sleep while DigiClock is running
-  powerBlockerId = powerSaveBlocker.start('prevent-display-sleep');
   await createWindow();
 
   app.on('activate', () => {
