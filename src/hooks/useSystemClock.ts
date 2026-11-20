@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 export interface ClockData {
   hours: string;
@@ -58,29 +59,44 @@ export function formatClockData(now: Date, use24Hour: boolean): ClockData {
  * Synchronizes automatically with the system clock, aligning each tick
  * to the exact start of the next system second so the display never drifts.
  */
-export function useSystemClock(use24Hour: boolean): ClockData {
+export function useSystemClock(use24Hour: boolean, enabled = true): ClockData {
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
-    let timeoutId: ReturnType<typeof setTimeout>;
-    let isMounted = true;
+    if (!enabled) return;
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let active = true;
 
     const scheduleNextTick = () => {
       const current = new Date();
-      if (isMounted) {
-        setNow(current);
-      }
+      if (!active) return;
+      setNow(current);
       const msUntilNextSecond = 1000 - current.getMilliseconds();
       timeoutId = setTimeout(scheduleNextTick, msUntilNextSecond);
     };
 
-    scheduleNextTick();
+    const syncAppState = (state: string | null) => {
+      if (state === 'active' || state === null) {
+        if (timeoutId) clearTimeout(timeoutId);
+        scheduleNextTick();
+      } else if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = undefined;
+      }
+    };
+
+    if (AppState.currentState === 'active' || AppState.currentState === null) {
+      scheduleNextTick();
+    }
+    const subscription = AppState.addEventListener('change', syncAppState);
 
     return () => {
-      isMounted = false;
-      clearTimeout(timeoutId);
+      active = false;
+      if (timeoutId) clearTimeout(timeoutId);
+      subscription.remove();
     };
-  }, []);
+  }, [enabled]);
 
   return formatClockData(now, use24Hour);
 }

@@ -31,19 +31,35 @@ export function TimerProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     if (status !== 'running') return;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let appIsActive = AppState.currentState === 'active' || AppState.currentState === null;
+
     const tick = () => {
+      if (!appIsActive) return;
       const remaining = Math.max(0, (targetRef.current ?? Date.now()) - Date.now());
-      setRemainingMs(remaining);
+      setRemainingMs((previous) =>
+        Math.ceil(previous / 1000) === Math.ceil(remaining / 1000) && remaining > 0
+          ? previous
+          : remaining
+      );
       if (remaining <= 0 && statusRef.current === 'running') {
         updateStatus('finished');
+        return;
       }
+      const secondsToNextDisplayChange = remaining - (Math.ceil(remaining / 1000) - 1) * 1000;
+      timeout = setTimeout(tick, Math.max(16, secondsToNextDisplayChange));
     };
     tick();
-    const interval = setInterval(tick, 200);
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') tick();
+      appIsActive = state === 'active';
+      if (timeout) clearTimeout(timeout);
+      timeout = undefined;
+      if (appIsActive) tick();
     });
-    return () => { clearInterval(interval); subscription.remove(); };
+    return () => {
+      if (timeout) clearTimeout(timeout);
+      subscription.remove();
+    };
   }, [status, updateStatus]);
 
   const start = useCallback((durationMs: number) => {

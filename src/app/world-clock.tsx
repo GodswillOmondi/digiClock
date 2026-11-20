@@ -1,12 +1,48 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { AppState, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { ClockToolLayout, toolColors, toolStyles } from '@/components/ClockToolLayout';
 import { WORLD_CLOCK_CITIES, WorldClockCity } from '@/constants/worldClocks';
 import { useClockPreferences } from '@/hooks/useClockPreferences';
 
 const STORAGE_KEY = 'digiclock.worldCities';
 const SELECTED_STORAGE_KEY = 'digiclock.selectedWorldCity';
+const timeFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const dateFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getTimeFormatter(timeZone: string | undefined, use24Hour: boolean) {
+  if (!timeZone) return null;
+  const key = `${timeZone}:${use24Hour ? '24' : '12'}`;
+  let formatter = timeFormatterCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(undefined, {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: !use24Hour,
+    });
+    timeFormatterCache.set(key, formatter);
+  }
+  return formatter;
+}
+
+function getDateFormatter(timeZone: string | undefined) {
+  if (!timeZone) return null;
+  let formatter = dateFormatterCache.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(undefined, {
+      timeZone,
+      weekday: 'short',
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+    });
+    dateFormatterCache.set(timeZone, formatter);
+  }
+  return formatter;
+}
 
 export default function WorldClockScreen() {
   const { width } = useWindowDimensions();
@@ -44,16 +80,27 @@ export default function WorldClockScreen() {
     else AsyncStorage.removeItem(SELECTED_STORAGE_KEY).catch(() => {});
   }, [loaded, savedIds, selectedId]);
 
-  useEffect(() => {
-    const interval = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(interval);
-  }, []);
+  useFocusEffect(useCallback(() => {
+    if (!selectedId || pickerVisible) return;
+    const sync = () => setNow(new Date());
+    sync();
+    const interval = setInterval(sync, 1000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [pickerVisible, selectedId]));
 
   const savedCities = useMemo(
     () => savedIds.map((id) => WORLD_CLOCK_CITIES.find((city) => city.id === id)).filter((city): city is WorldClockCity => Boolean(city)),
     [savedIds]
   );
   const selectedCity = savedCities.find((city) => city.id === selectedId) ?? null;
+  const timeFormatter = getTimeFormatter(selectedCity?.timeZone, use24Hour);
+  const dateFormatter = getDateFormatter(selectedCity?.timeZone);
   const searchResults = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     const cities = needle
@@ -97,16 +144,14 @@ export default function WorldClockScreen() {
   };
 
   const timeFontSize = Math.max(20, Math.min(width / 6, 300));
-  const footerDate = selectedCity
-    ? new Intl.DateTimeFormat(undefined, { timeZone: selectedCity.timeZone, weekday: 'short', month: 'short', day: '2-digit', year: 'numeric' }).format(now).toUpperCase()
-    : '';
+  const footerDate = dateFormatter?.format(now).toUpperCase() ?? '';
   const footerText = selectedCity ? `${selectedCity.country.toUpperCase()} - ${footerDate}` : 'SELECT A CITY';
 
   return (
     <ClockToolLayout
       title="WORLD CLOCK"
       subtitle={selectedCity?.name.toUpperCase() ?? 'CHOOSE A CITY'}
-      footer={<Text numberOfLines={1} adjustsFontSizeToFit style={[styles.footer, { fontSize: Math.max(10, Math.min(16, width * 0.019)), color, textShadowColor: color }]}>{footerText}</Text>}
+      footer={<Text numberOfLines={1} adjustsFontSizeToFit style={[styles.footer, { fontSize: Math.max(10, Math.min(16, width * 0.019)), color }]}>{footerText}</Text>}
       actions={(
         <Pressable onPress={() => { setQuery(''); setPickerVisible(true); }} accessibilityRole="button" accessibilityLabel="Choose or manage cities" style={styles.headerAction}>
           <Text style={styles.headerActionText}>CITIES</Text>
@@ -114,8 +159,8 @@ export default function WorldClockScreen() {
       )}
       renderFace={({ fontSize }) => (
         <View {...panResponder.panHandlers} style={styles.faceContent}>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={[toolStyles.time, { fontSize: Math.min(fontSize, timeFontSize), color, textShadowColor: color }]}>
-            {selectedCity ? now.toLocaleTimeString(undefined, { timeZone: selectedCity.timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !use24Hour }) : '--:--:--'}
+          <Text adjustsFontSizeToFit numberOfLines={1} style={[toolStyles.time, { fontSize: Math.min(fontSize, timeFontSize), color }]}>
+            {timeFormatter?.format(now) ?? '--:--:--'}
           </Text>
           {savedCities.length > 1 ? <Text style={styles.hint}>SWIPE TO CHANGE CITY</Text> : null}
         </View>
@@ -199,7 +244,7 @@ function CityPickerDialog({
 const styles = StyleSheet.create({
   faceContent: { width: '100%', alignItems: 'center', paddingHorizontal: 8 },
   hint: { color: 'rgba(255,255,255,0.4)', fontSize: 9, letterSpacing: 1.5, marginTop: 18 },
-  footer: { color: toolColors.accent, fontFamily: 'DSEG14Classic-Italic', letterSpacing: 1.2, textAlign: 'center', textShadowColor: toolColors.accent, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 7 },
+  footer: { color: toolColors.accent, fontFamily: 'DSEG14Classic-Italic', letterSpacing: 1.2, textAlign: 'center' },
   headerAction: { minWidth: 72, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: toolColors.line },
   headerActionText: { color: '#FFFFFF', fontSize: 9, fontWeight: '700', letterSpacing: 1 },
   modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 18, backgroundColor: 'rgba(0,0,0,0.86)' },

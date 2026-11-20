@@ -1,6 +1,6 @@
-import React, { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import React, { ReactNode, useCallback, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 
 interface ClockToolLayoutProps {
   title: string;
@@ -14,22 +14,40 @@ interface ClockToolLayoutProps {
 
 export function ClockToolLayout({ title, subtitle, footer, actions, onInteract, renderFace, children }: ClockToolLayoutProps) {
   const { width, height } = useWindowDimensions();
+  const isFocused = useIsFocused();
   const [controlsVisible, setControlsVisible] = useState(true);
+  const controlsVisibleRef = useRef(true);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPointerResetAt = useRef(0);
 
-  const revealControls = useCallback(() => {
-    setControlsVisible(true);
+  const revealControls = useCallback((fromPointer = false) => {
+    if (!isFocused) return;
+    const now = Date.now();
+    if (fromPointer && now - lastPointerResetAt.current < 250) return;
+    if (fromPointer) lastPointerResetAt.current = now;
+    if (!controlsVisibleRef.current) {
+      controlsVisibleRef.current = true;
+      setControlsVisible(true);
+    }
     onInteract?.();
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = setTimeout(() => setControlsVisible(false), 3500);
-  }, [onInteract]);
+    hideTimerRef.current = setTimeout(() => {
+      controlsVisibleRef.current = false;
+      setControlsVisible(false);
+    }, 3500);
+  }, [isFocused, onInteract]);
 
-  useEffect(() => {
-    hideTimerRef.current = setTimeout(() => setControlsVisible(false), 3500);
+  useFocusEffect(useCallback(() => {
+    controlsVisibleRef.current = true;
+    setControlsVisible(true);
+    hideTimerRef.current = setTimeout(() => {
+      controlsVisibleRef.current = false;
+      setControlsVisible(false);
+    }, 3500);
     return () => {
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
-  }, []);
+  }, []));
 
   const leaveTool = () => {
     if (router.canGoBack()) router.back();
@@ -41,9 +59,9 @@ export function ClockToolLayout({ title, subtitle, footer, actions, onInteract, 
   return (
     <View
       style={styles.screen}
-      onTouchStart={revealControls}
+      onTouchStart={() => revealControls()}
       // @ts-expect-error onMouseMove is supported by React Native Web
-      onMouseMove={Platform.OS === 'web' ? revealControls : undefined}
+      onMouseMove={Platform.OS === 'web' ? () => revealControls(true) : undefined}
     >
       <View pointerEvents="box-none" style={[styles.topBar, !controlsVisible && styles.hidden]}>
         <Pressable onPress={leaveTool} accessibilityRole="button" accessibilityLabel="Return to system clock" style={styles.chip}>
@@ -72,7 +90,7 @@ export const toolColors = {
 };
 
 export const toolStyles = StyleSheet.create({
-  time: { color: toolColors.accent, fontFamily: 'DSEG7Classic-BoldItalic', textAlign: 'center', includeFontPadding: false, letterSpacing: 1, textShadowColor: toolColors.accent, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 16 },
+  time: { color: toolColors.accent, fontFamily: 'DSEG7Classic-BoldItalic', textAlign: 'center', includeFontPadding: false, letterSpacing: 1 },
   buttonRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 24, flexWrap: 'wrap' },
   button: { minWidth: 116, minHeight: 46, borderWidth: 1, borderColor: toolColors.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
   buttonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700', letterSpacing: 1.4 },

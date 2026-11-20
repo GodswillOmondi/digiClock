@@ -7,15 +7,16 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { ClockData } from "@/hooks/useSystemClock";
+import { useSystemClock } from "@/hooks/useSystemClock";
 
 interface DigitalClockDisplayProps {
-  clock: ClockData;
   color: string;
   use24Hour: boolean;
+  isActive: boolean;
   isFullscreen: boolean;
   controlsVisible: boolean;
   onScreenInteract: () => void;
+  onPointerMove: () => void;
   onOpenSettings: () => void;
   onOpenTools: () => void;
   onToggle24Hour: () => void;
@@ -24,12 +25,13 @@ interface DigitalClockDisplayProps {
 }
 
 export function DigitalClockDisplay({
-  clock,
   color,
   use24Hour,
+  isActive,
   isFullscreen,
   controlsVisible,
   onScreenInteract,
+  onPointerMove,
   onOpenSettings,
   onOpenTools,
   onToggle24Hour,
@@ -59,7 +61,7 @@ export function DigitalClockDisplay({
     <Pressable
       onPress={onScreenInteract}
       // @ts-expect-error onMouseMove is supported on React Native Web for desktop hover wake
-      onMouseMove={onScreenInteract}
+      onMouseMove={onPointerMove}
       style={styles.container}
     >
       {/* Top-right subtle icon bar (matching the top-right status icons in reference photo) */}
@@ -123,42 +125,47 @@ export function DigitalClockDisplay({
       )}
 
       {/* Center Main Clock Display (HH:MM:SS covering 90% screen width) */}
+      <ClockReadout
+        color={color}
+        dateFontSize={dateFontSize}
+        isActive={isActive}
+        timeFontSize={timeFontSize}
+        use24Hour={use24Hour}
+      />
+    </Pressable>
+  );
+}
+
+function ClockReadout({
+  color,
+  dateFontSize,
+  isActive,
+  timeFontSize,
+  use24Hour,
+}: {
+  color: string;
+  dateFontSize: number;
+  isActive: boolean;
+  timeFontSize: number;
+  use24Hour: boolean;
+}) {
+  const clock = useSystemClock(use24Hour, isActive);
+
+  return (
+    <>
       <View style={styles.centerTimeWrapper}>
         <View style={styles.timeBox}>
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.timeText,
-              {
-                color,
-                fontSize: timeFontSize,
-                textShadowColor: color,
-              },
-            ]}
-          >
+          <Text numberOfLines={1} style={[styles.timeText, { color, fontSize: timeFontSize }]}>
             {clock.timeString}
           </Text>
         </View>
       </View>
-
-      {/* Bottom Center Date Display: DAY - MONTH DATE, YEAR (e.g., WED - OCT 21, 2026) */}
       <View style={styles.bottomDateWrapper}>
-        <Text
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          style={[
-            styles.dateText,
-            {
-              color,
-              fontSize: dateFontSize,
-              textShadowColor: color,
-            },
-          ]}
-        >
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.dateText, { color, fontSize: dateFontSize }]}>
           {clock.dateString}
         </Text>
       </View>
-    </Pressable>
+    </>
   );
 }
 
@@ -231,8 +238,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     letterSpacing: 1,
     paddingHorizontal: 12,
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 16,
     includeFontPadding: false,
   },
   bottomDateWrapper: {
@@ -246,8 +251,6 @@ const styles = StyleSheet.create({
     fontFamily: "DSEG14Classic-Italic",
     textAlign: "center",
     letterSpacing: 2,
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 8,
     includeFontPadding: false,
   },
 });

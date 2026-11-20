@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams, type Href } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useKeepAwake } from 'expo-keep-awake';
 import {
@@ -8,7 +8,6 @@ import {
   DEFAULT_COLOR_HEX,
   isValidHexColor,
 } from '@/constants/colors';
-import { useSystemClock } from '@/hooks/useSystemClock';
 import { DigitalClockDisplay } from '@/components/DigitalClockDisplay';
 import { StartupConfigModal } from '@/components/StartupConfigModal';
 import { VideoSplashScreen } from '@/components/VideoSplashScreen';
@@ -19,6 +18,7 @@ interface ElectronBridge {
   setFullscreen: (value: boolean) => Promise<boolean>;
   isFullscreen: () => Promise<boolean>;
   onFullscreenChanged: (callback: (state: boolean) => void) => () => void;
+  setDisplaySleepBlocked?: (blocked: boolean) => Promise<boolean>;
 }
 
 function getElectronAPI(): ElectronBridge | undefined {
@@ -29,8 +29,7 @@ function getElectronAPI(): ElectronBridge | undefined {
 }
 
 export default function ClockScreen() {
-  // Keep phone/desktop screen awake while clock is open
-  useKeepAwake();
+  const isFocused = useIsFocused();
 
   const params = useLocalSearchParams<{ color?: string; format?: string }>();
 
@@ -68,7 +67,17 @@ export default function ClockScreen() {
     null
   );
 
-  const clock = useSystemClock(use24Hour);
+  useFocusEffect(
+    useCallback(() => {
+      const electronAPI = getElectronAPI();
+      const setDisplaySleepBlocked = electronAPI?.setDisplaySleepBlocked;
+      if (!setDisplaySleepBlocked) return;
+      void setDisplaySleepBlocked(true).catch(() => {});
+      return () => {
+        void setDisplaySleepBlocked(false).catch(() => {});
+      };
+    }, [])
+  );
 
   useEffect(() => {
     let active = true;
@@ -98,15 +107,19 @@ export default function ClockScreen() {
     ).catch(() => {});
   }, [preferencesLoaded, selectedColor, use24Hour]);
 
-  const resetAutoHideTimer = useCallback(() => {
-    setControlsVisible(true);
+  const lastPointerResetAt = useRef(0);
+  const resetAutoHideTimer = useCallback((fromPointer = false) => {
+    const now = Date.now();
+    if (fromPointer && now - lastPointerResetAt.current < 250) return;
+    if (fromPointer) lastPointerResetAt.current = now;
+    if (!controlsVisible) setControlsVisible(true);
     if (hideControlsTimeout.current) {
       clearTimeout(hideControlsTimeout.current);
     }
     hideControlsTimeout.current = setTimeout(() => {
       setControlsVisible(false);
     }, 3500);
-  }, []);
+  }, [controlsVisible]);
 
   useEffect(() => {
     hideControlsTimeout.current = setTimeout(() => {
@@ -219,12 +232,13 @@ export default function ClockScreen() {
   return (
     <View style={styles.screen}>
       <DigitalClockDisplay
-        clock={clock}
         color={selectedColor}
         use24Hour={use24Hour}
+        isActive={isFocused}
         isFullscreen={isFullscreen}
         controlsVisible={controlsVisible}
         onScreenInteract={resetAutoHideTimer}
+        onPointerMove={() => resetAutoHideTimer(true)}
         onOpenSettings={() => setConfigModalVisible(true)}
         onOpenTools={() => setToolPickerVisible(true)}
         onToggle24Hour={handleToggle24Hour}
@@ -254,8 +268,29 @@ export default function ClockScreen() {
       {splashVisible && (
         <VideoSplashScreen onFinish={() => setSplashVisible(false)} />
       )}
+      {isFocused && <KeepAwakeWhileFocused />}
     </View>
   );
+}
+
+function KeepAwakeWhileFocused() {
+  const [appIsActive, setAppIsActive] = useState(
+    AppState.currentState === 'active' || AppState.currentState === null
+  );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      setAppIsActive(state === 'active');
+    });
+    return () => subscription.remove();
+  }, []);
+
+  return appIsActive ? <KeepAwakeActivation /> : null;
+}
+
+function KeepAwakeActivation() {
+  useKeepAwake();
+  return null;
 }
 
 const styles = StyleSheet.create({

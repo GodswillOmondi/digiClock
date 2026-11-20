@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type ViewStyle } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 import { ClockToolLayout, toolColors, toolStyles } from '@/components/ClockToolLayout';
@@ -22,6 +23,7 @@ function formatDuration(milliseconds: number) {
 }
 
 export default function TimerScreen() {
+  const isFocused = useIsFocused();
   const { width } = useWindowDimensions();
   const { remainingMs, status, alertMessage, start, pause, reset } = useTimer();
   const initialSeconds = status === 'idle' ? 300 : Math.ceil(remainingMs / 1000);
@@ -32,7 +34,7 @@ export default function TimerScreen() {
   const { color, use24Hour } = useClockPreferences();
   const snapAudioPlayer = useAudioPlayer(require('../../assets/audio/gear-snap.wav'));
   const durationMs = (hours * 3600 + minutes * 60 + seconds) * 1000;
-  const systemClock = useSystemClock(use24Hour);
+  const systemClock = useSystemClock(use24Hour, isFocused);
 
   const playSnapSound = useCallback(() => {
     try {
@@ -57,8 +59,8 @@ export default function TimerScreen() {
       subtitle="COUNTDOWN"
       footer={(
         <View style={styles.footerContent}>
-          <Text style={[styles.systemTime, { fontSize: footerFontSize, color, textShadowColor: color }]}>{systemClock.timeString}</Text>
-          <Text style={[styles.date, { fontSize: footerFontSize * 0.82, color, textShadowColor: color }]}>{systemClock.dateString}</Text>
+          <Text style={[styles.systemTime, { fontSize: footerFontSize, color }]}>{systemClock.timeString}</Text>
+          <Text style={[styles.date, { fontSize: footerFontSize * 0.82, color }]}>{systemClock.dateString}</Text>
         </View>
       )}
       actions={(
@@ -68,7 +70,7 @@ export default function TimerScreen() {
       )}
       renderFace={({ fontSize, controlsVisible }) => (
         <View style={styles.faceContent}>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={[toolStyles.time, { fontSize, color, textShadowColor: color }]}>{formatDuration(status === 'idle' ? durationMs : remainingMs)}</Text>
+          <Text adjustsFontSizeToFit numberOfLines={1} style={[toolStyles.time, { fontSize, color }]}>{formatDuration(status === 'idle' ? durationMs : remainingMs)}</Text>
           {status === 'finished' && <Text style={styles.finished}>TIME&apos;S UP</Text>}
           {alertMessage ? <Text style={styles.alertMessage}>{alertMessage}</Text> : null}
           {controlsVisible && (
@@ -206,8 +208,8 @@ const styles = StyleSheet.create({
   finished: { color: toolColors.accent, fontSize: 11, letterSpacing: 2, marginTop: 14 },
   alertMessage: { color: '#FFC857', fontSize: 10, textAlign: 'center', marginTop: 12 },
   footerContent: { alignItems: 'center', gap: 8 },
-  systemTime: { color: toolColors.accent, fontFamily: 'DSEG7Classic-Italic', letterSpacing: 1, textShadowColor: toolColors.accent, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8 },
-  date: { color: toolColors.accent, fontFamily: 'DSEG14Classic-Italic', letterSpacing: 1, textAlign: 'center', textShadowColor: toolColors.accent, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 6 },
+  systemTime: { color: toolColors.accent, fontFamily: 'DSEG7Classic-Italic', letterSpacing: 1 },
+  date: { color: toolColors.accent, fontFamily: 'DSEG14Classic-Italic', letterSpacing: 1, textAlign: 'center' },
   headerAction: { minWidth: 72, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: toolColors.line },
   headerActionText: { color: '#FFFFFF', fontSize: 9, fontWeight: '700', letterSpacing: 1 },
   modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 18, backgroundColor: 'rgba(0,0,0,0.86)' },
@@ -222,7 +224,7 @@ const styles = StyleSheet.create({
   wheelItem: { height: WHEEL_ITEM_HEIGHT, justifyContent: 'center', alignItems: 'center', width: 76 },
   wheelSelectionBand: { position: 'absolute', top: WHEEL_EDGE_PADDING, left: 0, right: 0, height: WHEEL_ITEM_HEIGHT, borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(230,230,0,0.34)' },
   wheelNumber: { color: '#FFFFFF', fontFamily: 'DSEG7Classic-Italic', textAlign: 'center' },
-  wheelNumberSelected: { color: toolColors.accent, textShadowColor: toolColors.accent, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 9 },
+  wheelNumberSelected: { color: toolColors.accent },
   wheelLabel: { color: toolColors.muted, fontSize: 7, letterSpacing: 0.8, marginTop: 2 },
   colon: { color: toolColors.accent, fontSize: 22, marginHorizontal: 3, marginBottom: 20 },
   dialogButtons: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 12 },

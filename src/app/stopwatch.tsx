@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ClockToolLayout, toolColors, toolStyles } from '@/components/ClockToolLayout';
 
@@ -23,13 +24,13 @@ export default function StopwatchScreen() {
   const accumulatedRef = useRef(0);
   const startedAtRef = useRef<number | null>(null);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (status !== 'running') return;
     const tick = () => setElapsed(accumulatedRef.current + Date.now() - (startedAtRef.current ?? Date.now()));
     tick();
     const interval = setInterval(tick, 30);
     return () => clearInterval(interval);
-  }, [status]);
+  }, [status]));
 
   const clockText = useMemo(() => formatElapsed(elapsed, elapsed >= 3_600_000), [elapsed]);
 

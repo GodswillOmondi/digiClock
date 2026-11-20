@@ -292,7 +292,6 @@ export function StartupConfigModal({
                       styles.previewTime,
                       {
                         color: selectedColor,
-                        textShadowColor: selectedColor,
                       },
                     ]}
                   >
@@ -303,7 +302,6 @@ export function StartupConfigModal({
                       styles.previewDate,
                       {
                         color: selectedColor,
-                        textShadowColor: selectedColor,
                       },
                     ]}
                   >
@@ -563,15 +561,11 @@ const styles = StyleSheet.create({
     fontSize: 36,
     letterSpacing: 2,
     marginBottom: 10,
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 10,
   },
   previewDate: {
     fontFamily: "DSEG14Classic-Italic",
     fontSize: 13,
     letterSpacing: 1.5,
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 6,
   },
   sectionLabel: {
     color: "rgba(255, 255, 255, 0.6)",
